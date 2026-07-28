@@ -9,7 +9,7 @@ keywords = ["perplexity", "ai", "mcp", "search", "vision", "codex"]
 
 dependencies = [
     # MCP (stdio server)
-    "mcp>=1.0.0",
+    "mcp>=1.28.1",
     # Backend
     "curl_cffi>=0.5.7",
     "python-dotenv>=1.0.0",
