@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The project follows
 
 ## [Unreleased]
 
+### Security
+
+- Raise minimum direct dependency versions and refresh the Python lockfile to
+  clear the vulnerability alerts exposed when Dependabot was enabled.
+
+### Maintenance
+
+- Group routine Dependabot updates by ecosystem and defer React 19 until its
+  runtime and testing-library migration can be performed together.
+
 ## [0.4.1] - 2026-07-28
 
 ### Fixed
