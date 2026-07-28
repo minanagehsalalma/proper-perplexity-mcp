@@ -13,7 +13,7 @@ dependencies = [
     # Backend
     "curl_cffi>=0.5.7",
     "python-dotenv>=1.0.0",
-    "aiohttp>=3.9.0",
+    "aiohttp>=3.14.1",
     # HTTP server
     "starlette>=0.27.0",
     "uvicorn>=0.23.0",
