@@ -12,8 +12,8 @@ All notable changes to this project are documented here. The project follows
 
 ### Maintenance
 
-- Group routine Dependabot updates by ecosystem and defer React 19 until its
-  runtime and testing-library migration can be performed together.
+- Group routine Dependabot updates by ecosystem and keep automatic updates to
+  minor/patch releases; major frontend upgrades require coordinated migrations.
 
 ## [0.4.1] - 2026-07-28
 

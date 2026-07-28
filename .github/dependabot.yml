@@ -31,16 +31,7 @@ updates:
           - minor
           - patch
     ignore:
-      - dependency-name: react
-        update-types:
-          - version-update:semver-major
-      - dependency-name: react-dom
-        update-types:
-          - version-update:semver-major
-      - dependency-name: "@types/react"
-        update-types:
-          - version-update:semver-major
-      - dependency-name: "@types/react-dom"
+      - dependency-name: "*"
         update-types:
           - version-update:semver-major
     open-pull-requests-limit: 5
