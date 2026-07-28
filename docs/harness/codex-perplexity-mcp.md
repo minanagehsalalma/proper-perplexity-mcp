@@ -2,8 +2,8 @@
 
 This repo exposes Perplexity through two layers:
 
-- MCP stdio wrapper in [src/server.py](C:\Users\ASUS\Downloads\TEMPDOWNLOADS\perplexity-mcp-main\src\server.py)
-- Backend execution engine in [perplexity/server/app.py](C:\Users\ASUS\Downloads\TEMPDOWNLOADS\perplexity-mcp-main\perplexity\server\app.py)
+- MCP stdio wrapper in [`src/server.py`](../../src/server.py)
+- Backend execution engine in [`perplexity/server/app.py`](../../perplexity/server/app.py)
 
 Use this playbook when Codex needs current external information or needs to validate the Perplexity MCP behavior itself.
 
@@ -66,7 +66,7 @@ When validating the wrapper instead of the Perplexity service in isolation, exer
 - Call `src.server.call_tool(...)`, not just `perplexity.server.app.run_query(...)`.
 - Use the repo-local venv: `.\.venv\Scripts\python.exe`.
 - Favor a short async inline script in PowerShell that imports `src.server` and awaits `call_tool(...)`.
-- For the full transport path, prefer [scripts/smoke-image-upload.ps1](C:\Users\ASUS\Downloads\TEMPDOWNLOADS\perplexity-mcp-main\scripts\smoke-image-upload.ps1), which talks to the stdio MCP server through a real MCP client.
+- For the full transport path, prefer [`scripts/smoke-image-upload.ps1`](../../scripts/smoke-image-upload.ps1), which talks to the stdio MCP server through a real MCP client.
 
 This path verifies:
 

@@ -12,7 +12,7 @@ from starlette.applications import Starlette
 from .client_pool import ClientPool
 from ..client import Client
 from ..config import SEARCH_LANGUAGES, normalize_model_name
-from ..exceptions import ValidationError
+from ..exceptions import ParsingError, ValidationError
 from ..logger import get_logger
 
 from .utils import (
@@ -79,6 +79,17 @@ def extract_clean_result(response: Dict[str, Any]) -> Dict[str, Any]:
     if "answer" in response:
         result["answer"] = response["answer"]
 
+    # Current Perplexity payloads expose the answer in a markdown block.
+    blocks = response.get("blocks")
+    if not result.get("answer") and isinstance(blocks, list):
+        for block in blocks:
+            if not isinstance(block, dict):
+                continue
+            markdown_block = block.get("markdown_block")
+            if isinstance(markdown_block, dict) and markdown_block.get("answer"):
+                result["answer"] = markdown_block["answer"]
+                break
+
     # Extract model/mode metadata when present in the upstream payload
     if response.get("display_model"):
         result["resolved_model"] = response["display_model"]
@@ -120,8 +131,40 @@ def extract_clean_result(response: Dict[str, Any]) -> Dict[str, Any]:
                 if "url" in source:
                     sources.append(source)
 
+    # Current payloads place citations in web_result_block entries.
+    if not sources and isinstance(blocks, list):
+        for block in blocks:
+            if not isinstance(block, dict):
+                continue
+            web_result_block = block.get("web_result_block")
+            if not isinstance(web_result_block, dict):
+                continue
+            for web_result in web_result_block.get("web_results", []):
+                if not isinstance(web_result, dict) or not web_result.get("url"):
+                    continue
+                source = {"url": web_result["url"]}
+                if web_result.get("name"):
+                    source["title"] = web_result["name"]
+                sources.append(source)
+
     result["sources"] = sources
 
+    return result
+
+
+def extract_usable_result(response: Optional[Dict[str, Any]], stage: str) -> Dict[str, Any]:
+    """Return a normalized result or raise a diagnostic parsing error."""
+    if not isinstance(response, dict):
+        raise ParsingError(f"{stage} returned no response payload")
+
+    result = extract_clean_result(response)
+    answer = result.get("answer")
+    if not isinstance(answer, str) or not answer.strip():
+        payload_keys = ", ".join(sorted(response)) or "none"
+        raise ParsingError(
+            f"{stage} returned a payload without a usable answer "
+            f"(payload keys: {payload_keys})"
+        )
     return result
 
 
@@ -243,11 +286,8 @@ def run_query(
                 incognito=incognito,
             )
 
-            if response is None:
-                raise Exception("Empty response from Perplexity (connection may have dropped)")
-
+            clean_result = extract_usable_result(response, "Perplexity search")
             pool.mark_client_success(client_id, mode=mode)
-            clean_result = extract_clean_result(response)
             if requested_model := normalize_model_name(mode, model):
                 clean_result["requested_model"] = requested_model
             logger.debug(f"[{client_id}] Query succeeded")
@@ -297,25 +337,23 @@ def run_query(
                     incognito=incognito,
                 )
 
-                if response and "answer" in response:
-                    pool.mark_client_success(fallback_id, mode="auto")
-                    clean_result = extract_clean_result(response)
-                    clean_result["fallback"] = True
-                    clean_result["fallback_mode"] = "auto"
-                    clean_result["fallback_reason"] = determine_fallback_reason(
-                        pool, last_error
-                    )
-                    clean_result["original_mode"] = mode
-                    clean_result["original_model"] = model
-                    if requested_model := normalize_model_name(mode, model):
-                        clean_result["requested_model"] = requested_model
-                    logger.info(f"[{fallback_id}] Fallback succeeded: '{mode}' -> 'auto'")
-                    return {"status": "ok", "data": clean_result}
-                else:
-                    last_error = Exception("Fallback search returned no answer")
+                clean_result = extract_usable_result(response, "Auto fallback search")
+                pool.mark_client_success(fallback_id, mode="auto")
+                clean_result["fallback"] = True
+                clean_result["fallback_mode"] = "auto"
+                clean_result["fallback_reason"] = determine_fallback_reason(
+                    pool, last_error
+                )
+                clean_result["original_mode"] = mode
+                clean_result["original_model"] = model
+                if requested_model := normalize_model_name(mode, model):
+                    clean_result["requested_model"] = requested_model
+                logger.info(f"[{fallback_id}] Fallback succeeded: '{mode}' -> 'auto'")
+                return {"status": "ok", "data": clean_result}
 
             except Exception as fallback_exc:
                 logger.warning(f"[{fallback_id}] Fallback failed: {fallback_exc}")
+                pool.mark_client_failure(fallback_id)
                 last_error = fallback_exc
 
     # --- 5. Last resort: Anonymous auto mode fallback ---
@@ -335,23 +373,21 @@ def run_query(
                 incognito=True,
             )
 
-            if response and "answer" in response:
-                logger.info("Anonymous auto mode fallback succeeded")
-                clean_result = extract_clean_result(response)
-                clean_result["fallback"] = True
-                clean_result["fallback_mode"] = "anonymous_auto"
-                clean_result["fallback_reason"] = determine_fallback_reason(
-                    pool, last_error
-                )
-                clean_result["original_mode"] = mode
-                clean_result["original_model"] = model
-                if requested_model := normalize_model_name(mode, model):
-                    clean_result["requested_model"] = requested_model
-                return {"status": "ok", "data": clean_result}
-            else:
-                logger.warning("Anonymous auto mode fallback failed: no answer in response")
+            clean_result = extract_usable_result(response, "Anonymous auto fallback")
+            logger.info("Anonymous auto mode fallback succeeded")
+            clean_result["fallback"] = True
+            clean_result["fallback_mode"] = "anonymous_auto"
+            clean_result["fallback_reason"] = determine_fallback_reason(
+                pool, last_error
+            )
+            clean_result["original_mode"] = mode
+            clean_result["original_model"] = model
+            if requested_model := normalize_model_name(mode, model):
+                clean_result["requested_model"] = requested_model
+            return {"status": "ok", "data": clean_result}
         except Exception as anon_exc:
             logger.warning(f"Anonymous auto mode fallback failed: {anon_exc}")
+            last_error = anon_exc
 
     # --- 6. Final Error Handling ---
     logger.warning(f"Query failed after trying {len(attempted_clients)} clients: {last_error}")

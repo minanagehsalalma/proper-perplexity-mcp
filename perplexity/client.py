@@ -50,6 +50,65 @@ from .config import (
 from .exceptions import ValidationError
 
 
+def normalize_sse_message(message: dict) -> dict:
+    """Normalize legacy and current Perplexity SSE answer payloads.
+
+    Perplexity historically nested the final answer under a JSON-encoded
+    ``text`` FINAL step. Current responses expose it in a ``markdown_block``.
+    Keeping that compatibility boundary here lets the rest of the server rely
+    on the stable top-level ``answer`` and ``chunks`` fields.
+    """
+    text = message.get("text")
+    if isinstance(text, str) and text:
+        try:
+            text = json.loads(text)
+            message["text"] = text
+        except (json.JSONDecodeError, TypeError):
+            text = None
+
+    if isinstance(text, list):
+        for step in text:
+            if not isinstance(step, dict) or step.get("step_type") != "FINAL":
+                continue
+            final_content = step.get("content", {})
+            encoded_answer = final_content.get("answer")
+            try:
+                answer_data = (
+                    json.loads(encoded_answer)
+                    if isinstance(encoded_answer, str)
+                    else encoded_answer
+                )
+            except (json.JSONDecodeError, TypeError):
+                answer_data = None
+            if isinstance(answer_data, dict):
+                message["answer"] = answer_data.get("answer", "")
+                message["chunks"] = answer_data.get("chunks", [])
+                break
+
+    blocks = message.get("blocks")
+    if isinstance(blocks, list):
+        web_results = []
+        for block in blocks:
+            if not isinstance(block, dict):
+                continue
+            markdown_block = block.get("markdown_block")
+            if isinstance(markdown_block, dict):
+                answer = markdown_block.get("answer")
+                if answer and not message.get("answer"):
+                    message["answer"] = answer
+
+            web_result_block = block.get("web_result_block")
+            if isinstance(web_result_block, dict):
+                results = web_result_block.get("web_results")
+                if isinstance(results, list):
+                    web_results.extend(result for result in results if isinstance(result, dict))
+
+        if web_results and not message.get("chunks"):
+            message["chunks"] = web_results
+
+    return message
+
+
 def _build_session_curl_options() -> dict | None:
     """Return curl options for the current network policy."""
     if CurlOpt is None or CurlIpResolve is None:
@@ -335,30 +394,7 @@ class Client:
                 if content.startswith("event: message\r\n"):
                     try:
                         content_json = json.loads(content[len("event: message\r\ndata: ") :])
-
-                        # Parse the nested 'text' field if it exists
-                        if "text" in content_json and content_json["text"]:
-                            try:
-                                text_parsed = json.loads(content_json["text"])
-                                # Extract answer from FINAL step if available
-                                if isinstance(text_parsed, list):
-                                    for step in text_parsed:
-                                        if step.get("step_type") == "FINAL":
-                                            final_content = step.get("content", {})
-                                            if "answer" in final_content:
-                                                answer_data = json.loads(final_content["answer"])
-                                                content_json["answer"] = answer_data.get(
-                                                    "answer", ""
-                                                )
-                                                content_json["chunks"] = answer_data.get(
-                                                    "chunks", []
-                                                )
-                                                break
-                                content_json["text"] = text_parsed
-                            except (json.JSONDecodeError, TypeError, KeyError):
-                                pass
-
-                        chunks.append(content_json)
+                        chunks.append(normalize_sse_message(content_json))
                         yield chunks[-1]
                     except (json.JSONDecodeError, KeyError):
                         continue
@@ -375,26 +411,7 @@ class Client:
             if content.startswith("event: message\r\n"):
                 try:
                     content_json = json.loads(content[len("event: message\r\ndata: ") :])
-
-                    # Parse the nested 'text' field if it exists
-                    if "text" in content_json and content_json["text"]:
-                        try:
-                            text_parsed = json.loads(content_json["text"])
-                            # Extract answer from FINAL step if available
-                            if isinstance(text_parsed, list):
-                                for step in text_parsed:
-                                    if step.get("step_type") == "FINAL":
-                                        final_content = step.get("content", {})
-                                        if "answer" in final_content:
-                                            answer_data = json.loads(final_content["answer"])
-                                            content_json["answer"] = answer_data.get("answer", "")
-                                            content_json["chunks"] = answer_data.get("chunks", [])
-                                            break
-                            content_json["text"] = text_parsed
-                        except (json.JSONDecodeError, TypeError, KeyError):
-                            pass
-
-                    chunks.append(content_json)
+                    chunks.append(normalize_sse_message(content_json))
                 except (json.JSONDecodeError, KeyError):
                     continue
 
@@ -403,3 +420,11 @@ class Client:
                 if mode == "deep research" and result:
                     self._validate_research_response(result)
                 return result
+
+        # Some proxies close a completed SSE response without forwarding the
+        # explicit end_of_stream event. Preserve the last parsed message so the
+        # server can validate it instead of turning it into an opaque None.
+        result = chunks[-1] if chunks else {}
+        if mode == "deep research" and result:
+            self._validate_research_response(result)
+        return result
