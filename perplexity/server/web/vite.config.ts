@@ -9,7 +9,7 @@ export default defineConfig({
   base: '/admin/',
   build: {
     outDir: 'dist',
-    emptyOutDir: true,
+    emptyOutDir: true
   },
   server: {
     proxy: {
@@ -17,13 +17,13 @@ export default defineConfig({
       '/monitor': 'http://127.0.0.1:8123',
       '/health': 'http://127.0.0.1:8123',
       '/logs': 'http://127.0.0.1:8123',
-      '/fallback': 'http://127.0.0.1:8123',
-    },
+      '/fallback': 'http://127.0.0.1:8123'
+    }
   },
   test: {
     globals: true,
     environment: 'happy-dom',
-    setupFiles: '.vitest/setup',
-    include: ['**/test.{ts,tsx}'],
-  },
+    setupFiles: 'src/test/setup.ts',
+    include: ['src/**/*.test.{ts,tsx}']
+  }
 })

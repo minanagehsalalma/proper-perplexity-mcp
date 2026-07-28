@@ -17,6 +17,8 @@
 <br />
 
 <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-14b8a6?style=flat-square&labelColor=18181b" alt="MIT License" /></a>&nbsp;
+<a href="https://github.com/minanagehsalalma/proper-perplexity-mcp/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/minanagehsalalma/proper-perplexity-mcp/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status" /></a>&nbsp;
+<a href="https://github.com/minanagehsalalma/proper-perplexity-mcp/releases/latest"><img src="https://img.shields.io/github/v/release/minanagehsalalma/proper-perplexity-mcp?style=flat-square&label=release" alt="Latest release" /></a>&nbsp;
 <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/Python-3.10+-3b82f6?style=flat-square&labelColor=18181b" alt="Python 3.10+" /></a>&nbsp;
 <a href="https://modelcontextprotocol.io/"><img src="https://img.shields.io/badge/MCP-Compatible-22c55e?style=flat-square&labelColor=18181b" alt="MCP Compatible" /></a>&nbsp;
 <img src="https://img.shields.io/badge/Token_Pool-Multi_Account-f59e0b?style=flat-square&labelColor=18181b" alt="Token Pool" />&nbsp;
@@ -88,8 +90,8 @@ This is a hardened, agent-ready fork of [`teoobarca/perplexity-mcp`](https://git
 <tr>
 <td><b>Regression suite</b></td>
 <td><img src="https://img.shields.io/badge/53-tests-f59e0b?style=flat-square&labelColor=111827" alt="53 tests" /></td>
-<td><img src="https://img.shields.io/badge/82-tests-22c55e?style=flat-square&labelColor=111827" alt="82 tests" /></td>
-<td>Coverage now includes attachments, structured output, resources/prompts, and stdio behavior.</td>
+<td><img src="https://img.shields.io/badge/90-tests-22c55e?style=flat-square&labelColor=111827" alt="90 tests" /></td>
+<td>Coverage now includes attachments, structured output, resources/prompts, stdio behavior, and the admin API client.</td>
 </tr>
 <tr>
 <td><b>Live verification</b></td>
@@ -153,7 +155,7 @@ This is a hardened, agent-ready fork of [`teoobarca/perplexity-mcp`](https://git
 - Atomic config saves (no corruption on crash)
 - Connection drop handling
 - Cross-process state sharing via `pool_state.json`
-- 82 tests, including stdio MCP integration coverage
+- 90 tests: 86 backend tests plus 4 admin API-client tests
 
 </td>
 </tr>
@@ -515,15 +517,16 @@ When a Pro request fails, the server tries progressively:
 
 ```bash
 # Install in development mode
-uv pip install -e ".[dev]" --python .venv/bin/python
+python -m pip install -e ".[dev]"
 
-# Run unit tests (82 tests)
-.venv/bin/python -m pytest tests/ -v
+# Run unit tests (86 tests)
+python -m pytest tests/ -v
 
 # Frontend development
 cd perplexity/server/web
 npm install
 npm run dev      # Dev server with proxy to :8123
+npm test -- --run
 npm run build    # Production build
 ```
 
@@ -547,7 +550,7 @@ perplexity/                   # Backend engine
     main.py                   #   HTTP server entry point
     web/                      #   React admin frontend (Vite + Tailwind)
 
-tests/                        # 82 tests, including stdio integration coverage
+tests/                        # 86 tests, including stdio integration coverage
 ```
 
 ---
@@ -558,6 +561,14 @@ tests/                        # 82 tests, including stdio integration coverage
 - **Cookie-based auth** — session tokens expire after ~30 days
 - **Rate limits** — anonymous sessions have strict query limits
 - **Deep research** — takes 2-5 minutes per query (this is normal)
+
+---
+
+## 📦 Versioning and upgrades
+
+Releases follow semantic versioning. See [CHANGELOG.md](CHANGELOG.md) for fixes,
+upgrade notes, and compatibility changes. Patch releases are intended to be
+drop-in upgrades unless their release notes say otherwise.
 
 ---
 
